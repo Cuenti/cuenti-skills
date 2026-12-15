@@ -1,0 +1,19 @@
+{
+  "name": "cuenti-analista",
+  "version": "1.0.0",
+  "description": "Skills del Analista de Cuenti: ventas, pedidos, anomalías, cierres de caja, comisiones, plano de la tienda y asesor del negocio, conectadas al conector oficial de Cuenti.",
+  "author": {
+    "name": "Cuenti",
+    "url": "https://cuenti.co"
+  },
+  "homepage": "https://mcp-insights.cuenti.co/preguntas",
+  "keywords": [
+    "cuenti",
+    "retail",
+    "tiendas",
+    "pos",
+    "analitica",
+    "inventario",
+    "pedidos"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "cuenti",
+  "description": "Plugins oficiales de Cuenti para Claude: el Analista de Cuenti con sus skills.",
+  "owner": {
+    "name": "Cuenti",
+    "url": "https://cuenti.co"
+  },
+  "plugins": [
+    {
+      "name": "cuenti-analista",
+      "source": "./",
+      "description": "Skills del Analista de Cuenti conectadas al conector oficial de Cuenti."
+    }
+  ]
+}

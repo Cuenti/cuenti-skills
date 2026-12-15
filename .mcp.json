@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "analista-de-cuenti": {
+      "type": "http",
+      "url": "https://mcp-insights.cuenti.co/mcp"
+    }
+  }
+}

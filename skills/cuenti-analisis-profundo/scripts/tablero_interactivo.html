@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tablero Cuenti</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f8; --surface-1: #ffffff; --border: #e4e4e8;
+  --text-primary: #191919; --text-secondary: #666666;
+  --series-1: #257de0; --series-2: #f47230; --grid: #ececf0;
+  --good: #008a17; --critical: #ec4647;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111113; --surface-1: #191919; --border: #2c2c30;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --series-1: #338ced; --series-2: #e76624; --grid: #2a2a2e;
+    --good: #0aac23; --critical: #eb6263;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-0: #111113; --surface-1: #191919; --border: #2c2c30;
+  --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --series-1: #338ced; --series-2: #e76624; --grid: #2a2a2e;
+  --good: #0aac23; --critical: #eb6263;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--surface-0);
+  color: var(--text-primary); padding: 16px; min-height: 100vh; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; justify-content: space-between; }
+h1 { font-size: 20px; margin: 0; }
+.sub { color: var(--text-secondary); font-size: 13px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 16px; }
+.filters button { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  border-radius: 999px; padding: 6px 14px; font: inherit; cursor: pointer; }
+.filters button[aria-pressed="true"] { background: var(--series-1); border-color: var(--series-1); color: #fff; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+.kpi .label { color: var(--text-secondary); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+.kpi .value { font-size: 26px; font-weight: 650; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.kpi .delta { font-size: 12px; color: var(--text-secondary); }
+.up { color: var(--good); } .down { color: var(--critical); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+.card h2 { font-size: 14px; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.card h2 .toggle button { font-size: 12px; padding: 3px 10px; }
+.chart { position: relative; height: 260px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+th { color: var(--text-secondary); font-weight: 500; font-size: 12px; cursor: pointer; user-select: none; }
+td.n, th.n { text-align: right; }
+.alert { display: flex; gap: 8px; align-items: flex-start; }
+.alert .icon { font-weight: 700; color: var(--critical); }
+.muted { color: var(--text-secondary); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="viz-root" id="root">
+  <header>
+    <div><h1 id="titulo">Tablero</h1><div class="sub" id="rango"></div></div>
+    <div class="sub" id="generado"></div>
+  </header>
+  <div class="filters" id="periodos" role="group" aria-label="Periodo"></div>
+  <section class="kpis" id="kpis"></section>
+  <section class="grid">
+    <div class="card"><h2>Venta por hora <span class="filters toggle" id="t-hora" role="group" aria-label="Vista"></span></h2>
+      <div class="chart" id="hora-grafico"><canvas id="c-hora" aria-label="Venta por hora"></canvas></div>
+      <div id="hora-tabla" hidden style="max-height:260px;overflow:auto"><table id="tabla-hora"></table></div></div>
+    <div class="card"><h2>Top productos <span class="filters toggle" id="t-top" role="group" aria-label="Medida"></span></h2>
+      <div class="chart"><canvas id="c-top" aria-label="Top productos"></canvas></div></div>
+    <div class="card"><h2>Categorías</h2><div class="chart"><canvas id="c-cat" aria-label="Venta por categoría"></canvas></div></div>
+    <div class="card"><h2>Medios de pago</h2><div class="chart"><canvas id="c-pago" aria-label="Venta por medio de pago"></canvas></div></div>
+    <div class="card"><h2>Sucursales</h2><table id="t-suc"></table></div>
+    <div class="card"><h2>Alertas</h2><div id="alertas"></div></div>
+  </section>
+  <p class="muted" id="nota"></p>
+</div>
+<script id="datos" type="application/json">__DATOS__</script>
+<script>
+// Two modes. Standalone: tablero_interactivo.py replaced __DATOS__ with every period. MCP App (Claude, ChatGPT):
+// the host sends the tool result by postMessage and the period buttons ask the host for the tool again.
+const RAW = document.getElementById("datos").textContent.trim();
+const HOSTED = RAW === "__" + "DATOS__";
+const HOST_PERIODS = ["ayer", "ultimos_7_dias", "mes_actual", "mes_anterior"];
+let D = HOSTED ? {empresa: "", periodos: {}, inicial: null} : JSON.parse(RAW);
+let order = HOSTED ? HOST_PERIODS.slice() : Object.keys(D.periodos);
+let current = D.inicial && D.periodos[D.inicial] ? D.inicial : order[0];
+let toolArgs = {};
+let loading = null;
+let topMetric = "venta";
+let hourTable = false;
+const charts = {};
+const css = n => getComputedStyle(document.getElementById("root")).getPropertyValue(n).trim();
+const money = v => v == null ? "—" : "$" + Math.round(v).toLocaleString("es-CO");
+const moneyShort = v => Math.abs(v) >= 1e6 ? "$" + (v / 1e6).toLocaleString("es-CO", {maximumFractionDigits: 1}) + " M"
+  : Math.abs(v) >= 1e3 ? "$" + Math.round(v / 1e3).toLocaleString("es-CO") + " mil" : money(v);
+const num = v => v == null ? "—" : Number(v).toLocaleString("es-CO", {maximumFractionDigits: 1});
+const pct = v => v == null ? "—" : (v > 0 ? "+" : "") + Number(v).toLocaleString("es-CO", {maximumFractionDigits: 1}) + " %";
+const NAMES = {hoy: "Hoy", ayer: "Ayer", ultimos_7_dias: "Últimos 7 días", ultimos_30_dias: "Últimos 30 días",
+  mes_actual: "Mes actual", mes_anterior: "Mes anterior", ano_actual: "Año actual"};
+
+function delta(v, label) {
+  if (v == null) return `<span class="delta">${label}: sin dato</span>`;
+  const cls = v > 0 ? "up" : v < 0 ? "down" : "";
+  const arrow = v > 0 ? "▲" : v < 0 ? "▼" : "■";
+  return `<span class="delta"><span class="${cls}">${arrow} ${pct(v)}</span> ${label}</span>`;
+}
+function variation(a, b) { return a == null || !b ? null : 100 * (a / b - 1); }
+
+function baseOpts(horizontal, fmt) {
+  const ink = css("--text-secondary"), grid = css("--grid");
+  const valueAxis = {grid: {color: grid}, border: {display: false}, ticks: {color: ink, callback: v => fmt(v)}};
+  const catAxis = {grid: {display: false}, border: {color: grid}, ticks: {color: ink, autoSkip: false,
+    callback: function (v) { const l = this.getLabelForValue(v); return l.length > 26 ? l.slice(0, 25) + "…" : l; }}};
+  return {responsive: true, maintainAspectRatio: false, indexAxis: horizontal ? "y" : "x", animation: {duration: 250},
+    interaction: {mode: "index", intersect: false},
+    plugins: {legend: {display: false, labels: {color: css("--text-primary"), usePointStyle: true, boxWidth: 8}},
+      tooltip: {callbacks: {label: c => ` ${c.dataset.label}: ${fmt(c.parsed[horizontal ? "x" : "y"])}`}}},
+    scales: horizontal ? {x: valueAxis, y: catAxis} : {x: catAxis, y: valueAxis}};
+}
+function bar(id, labels, datasets, horizontal, fmt) {
+  if (charts[id]) charts[id].destroy();
+  const opts = baseOpts(horizontal, fmt || moneyShort);
+  if (datasets.length > 1) opts.plugins.legend.display = true;
+  charts[id] = new Chart(document.getElementById(id), {type: "bar", data: {labels, datasets: datasets.map(d => ({
+    borderRadius: 4, borderSkipped: "start", maxBarThickness: 22, categoryPercentage: 0.8, barPercentage: 0.9, ...d}))},
+    options: opts});
+}
+
+function renderPeriods() {
+  const box = document.getElementById("periodos");
+  box.innerHTML = order.map(p => `<button type="button" data-p="${p}" aria-pressed="${p === current}">${NAMES[p] || p}${loading === p ? " …" : ""}</button>`).join("");
+  box.querySelectorAll("button").forEach(b => b.onclick = () => choose(b.dataset.p));
+}
+function choose(p) {
+  if (D.periodos[p] || !HOSTED) { current = p; render(); return; }
+  loading = p; renderPeriods();
+  rpc("tools/call", {name: "tablero", arguments: {...toolArgs, periodo: p}}).then(r => {
+    const t = unwrap(r);
+    if (t) { D.periodos[p] = t; current = p; }
+  }).catch(() => {}).finally(() => { loading = null; render(); });
+}
+function render() {
+  renderPeriods();
+  const t = D.periodos[current];
+  if (!t) { document.getElementById("kpis").innerHTML = `<p class="muted">Cargando…</p>`; return; }
+  const k = t.kpis || {}, kc = t.kpis_comparacion || {}, ka = t.kpis_ano_anterior || {};
+  const v = t.variacion_pct || {};
+  document.getElementById("titulo").textContent = `Tablero · ${D.empresa || ""}${D.sucursal ? " · " + D.sucursal : ""}`;
+  document.getElementById("rango").textContent = `${t.periodo.desde} a ${t.periodo.hasta} · comparado con ${t.comparado_con.desde} a ${t.comparado_con.hasta}`;
+  document.getElementById("generado").textContent = D.generado ? `Datos al ${D.generado}` : "";
+  const tiles = [
+    ["Venta", money(k.venta), delta(v.venta, "vs anterior") + "<br>" + delta(v.venta_vs_ano_anterior, "vs año anterior")],
+    ["Documentos", num(k.documentos), delta(v.documentos, "vs anterior")],
+    ["Ticket promedio", money(k.ticket), delta(v.ticket, "vs anterior")],
+    ["Margen", k.margen_pct == null ? "—" : num(k.margen_pct) + " %", `<span class="delta">antes ${kc.margen_pct == null ? "—" : num(kc.margen_pct) + " %"}</span>`],
+    ["Devoluciones", money(k.devoluciones), `<span class="delta">antes ${money(kc.devoluciones)}</span>`],
+  ];
+  document.getElementById("kpis").innerHTML = tiles.map(([l, val, d]) =>
+    `<div class="card kpi"><div class="label">${l}</div><div class="value">${val}</div>${d}</div>`).join("");
+  const ph = t.por_hora || [];
+  bar("c-hora", ph.map(r => r.hora + ":00"), [
+    {label: "Este periodo", data: ph.map(r => r.actual), backgroundColor: css("--series-1")},
+    {label: "Periodo anterior", data: ph.map(r => r.anterior), backgroundColor: css("--series-2")}], false);
+  const th = document.getElementById("t-hora");
+  th.innerHTML = ["Gráfico", "Tabla"].map(m => `<button type="button" data-v="${m}" aria-pressed="${(m === "Tabla") === hourTable}">${m}</button>`).join("");
+  th.querySelectorAll("button").forEach(b => b.onclick = () => { hourTable = b.dataset.v === "Tabla"; render(); });
+  document.getElementById("hora-grafico").hidden = hourTable;
+  document.getElementById("hora-tabla").hidden = !hourTable;
+  document.getElementById("tabla-hora").innerHTML = `<thead><tr><th>Hora</th><th class="n">Este periodo</th><th class="n">Periodo anterior</th></tr></thead><tbody>` +
+    ph.map(r => `<tr><td>${r.hora}:00</td><td class="n">${money(r.actual)}</td><td class="n">${money(r.anterior)}</td></tr>`).join("") + "</tbody>";
+  const top = t.top_productos || [];
+  const tb = document.getElementById("t-top");
+  tb.innerHTML = ["venta", "unidades"].map(m => `<button type="button" data-m="${m}" aria-pressed="${m === topMetric}">${m === "venta" ? "Venta" : "Unidades"}</button>`).join("");
+  tb.querySelectorAll("button").forEach(b => b.onclick = () => { topMetric = b.dataset.m; render(); });
+  bar("c-top", top.map(r => r.producto), [{label: topMetric === "venta" ? "Venta" : "Unidades",
+    data: top.map(r => r[topMetric]), backgroundColor: css("--series-1")}], true, topMetric === "venta" ? moneyShort : num);
+  const cat = t.categorias || [];
+  bar("c-cat", cat.map(r => r.categoria || "Sin categoría"), [{label: "Venta", data: cat.map(r => r.venta), backgroundColor: css("--series-1")}], true);
+  const mp = t.medios_pago || [];
+  bar("c-pago", mp.map(r => r.medio), [{label: "Venta", data: mp.map(r => r.venta), backgroundColor: css("--series-1")}], true);
+  renderBranches(t.sucursales || [], "venta", true);
+  const a = t.alertas || {};
+  document.getElementById("alertas").innerHTML = [
+    a.productos_bajo_costo ? `<div class="alert"><span class="icon">!</span><div><b>${num(a.productos_bajo_costo)} producto(s)</b> vendidos por debajo del costo: pérdida de ${money(a.perdida_bajo_costo)}.</div></div>` : "",
+    a.devoluciones ? `<div class="alert"><span class="icon">!</span><div>Devoluciones del periodo: <b>${money(a.devoluciones)}</b>.</div></div>` : "",
+  ].join("") || `<p class="muted">Sin alertas en este periodo.</p>`;
+  document.getElementById("nota").textContent = D.nota || "";
+  sendSize();
+}
+function renderBranches(rows, key, desc) {
+  const total = rows.reduce((s, r) => s + (r.venta || 0), 0);
+  const sorted = [...rows].sort((x, y) => (desc ? -1 : 1) * ((x[key] > y[key]) - (x[key] < y[key])));
+  const th = (k, label, n) => `<th class="${n ? "n" : ""}" data-k="${k}">${label}${k === key ? (desc ? " ▼" : " ▲") : ""}</th>`;
+  const tbl = document.getElementById("t-suc");
+  tbl.innerHTML = `<thead><tr>${th("sucursal", "Sucursal")}${th("venta", "Venta", 1)}${th("documentos", "Docs", 1)}<th class="n">%</th></tr></thead><tbody>` +
+    sorted.map(r => `<tr><td>${r.sucursal}</td><td class="n">${money(r.venta)}</td><td class="n">${num(r.documentos)}</td><td class="n">${total ? num(100 * r.venta / total) + " %" : "—"}</td></tr>`).join("") + "</tbody>";
+  tbl.querySelectorAll("th[data-k]").forEach(h => h.onclick = () => renderBranches(rows, h.dataset.k, h.dataset.k === key ? !desc : true));
+}
+// ---- MCP Apps bridge (JSON-RPC over postMessage, protocol 2026-01-26), only when hosted
+let rpcId = 0;
+const pending = new Map();
+function rpc(method, params) {
+  const id = ++rpcId;
+  window.parent.postMessage({jsonrpc: "2.0", id, method, params}, "*");
+  return new Promise((ok, fail) => { pending.set(id, {ok, fail}); setTimeout(() => { if (pending.delete(id)) fail("timeout"); }, 30000); });
+}
+function notify(method, params) { window.parent.postMessage({jsonrpc: "2.0", method, params}, "*"); }
+let lastSize = "";
+function sendSize() {             // the host sizes the iframe from this (also sent after every render)
+  if (!HOSTED) return;
+  const size = {width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight};
+  if (JSON.stringify(size) !== lastSize) { lastSize = JSON.stringify(size); notify("ui/notifications/size-changed", size); }
+}
+function unwrap(result) {
+  if (!result || result.isError) return null;
+  let sc = result.structuredContent;
+  if (sc && sc.result && !sc.datos) sc = sc.result;
+  if (!sc) { try { sc = JSON.parse((result.content || []).find(c => c.type === "text").text); } catch (e) { return null; } }
+  if (!sc || !sc.datos || !sc.datos.periodo) return null;            // e.g. necesita_sucursal: the chat asks
+  if (sc.empresa && !D.empresa) D.empresa = `Empresa ${sc.empresa}`;
+  return sc.datos;
+}
+function applyTheme(ctx) {
+  if (ctx && ctx.theme) document.documentElement.setAttribute("data-theme", ctx.theme);
+}
+if (HOSTED) {
+  window.addEventListener("message", ev => {
+    const m = ev.data;
+    if (!m || m.jsonrpc !== "2.0") return;
+    if (m.id != null && pending.has(m.id)) {
+      const p = pending.get(m.id); pending.delete(m.id);
+      m.error ? p.fail(m.error) : p.ok(m.result);
+      return;
+    }
+    if (m.method === "ui/notifications/tool-input") {
+      toolArgs = {...((m.params || {}).arguments || {})};
+      delete toolArgs.periodo; delete toolArgs.desde; delete toolArgs.hasta;
+    } else if (m.method === "ui/notifications/tool-result") {
+      const t = unwrap(m.params);
+      if (t) {
+        const name = t.periodo.nombre || "periodo";
+        D.periodos[name] = t;
+        if (!order.includes(name)) order.unshift(name);
+        current = name;
+        if (toolArgs.sucursal == null) toolArgs.sucursal = "todas";
+        render();
+      } else {
+        document.getElementById("kpis").innerHTML = `<p class="muted">Responde en el chat (por ejemplo, de qué sucursal) para ver el tablero.</p>`;
+      }
+    } else if (m.method === "ui/notifications/host-context-changed") {
+      applyTheme(m.params);
+    }
+  });
+  rpc("ui/initialize", {appInfo: {name: "cuenti-tablero", version: "1.0.0"}, appCapabilities: {}, protocolVersion: "2026-01-26"})
+    .then(r => { applyTheme(r && r.hostContext); notify("ui/notifications/initialized", {}); })
+    .catch(() => {});
+  new ResizeObserver(sendSize).observe(document.body);
+  render();
+} else {
+  render();
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+</script>
+</body>
+</html>
