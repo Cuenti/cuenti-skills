@@ -25,4 +25,4 @@ Más preguntas de ejemplo: https://mcp-insights.cuenti.co/preguntas
 
 ## Soporte y privacidad
 
-Soporte y política de privacidad: ver https://cuenti.co. Las skills no contienen datos de clientes ni credenciales; los datos llegan solo por el conector, con los permisos de tu usuario.
+Política de privacidad: https://cuenti.com/legal/politica_tratamiento_datos.pdf. Soporte: https://cuenti.co. Las skills no contienen datos de clientes ni credenciales; los datos llegan solo por el conector, con los permisos de tu usuario.
