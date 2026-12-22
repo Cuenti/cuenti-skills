@@ -1,11 +1,15 @@
 """Libro de Excel de análisis (sofisticado) a partir del análisis de Cuenti: portada con indicadores, hallazgos, plan de acción, tablas con barras de datos
 y mapas de calor, gráficos nativos de Excel, simulador de precios con fórmulas y el detalle. Solo usa openpyxl.
 """
+import datetime
 from copy import copy
+from xml.etree.ElementTree import _escape_cdata
 
 import pandas as pd
 from openpyxl import Workbook
-from openpyxl.cell.cell import Cell
+from openpyxl.cell._writer import write_cell as _write_cell
+from openpyxl.cell.cell import ERROR_CODES, ILLEGAL_CHARACTERS_RE, Cell
+from openpyxl.utils.datetime import to_excel
 from openpyxl.worksheet import _writer as _ws_writer
 from openpyxl.writer import excel as _excel_writer
 from openpyxl.chart import BarChart, LineChart, PieChart, Reference
@@ -49,6 +53,14 @@ def _tit(ws, texto, sub=None, ancho=8):
     ws.sheet_view.showGridLines = False
 
 
+# Escritura rápida de la hoja diferida: el XML de cada celda común (vacía, número, fecha o texto) se arma como texto, en
+# vez de un objeto Cell y un elemento XML por celda (el detalle de 41 000 líneas tardaba 25 s en el servidor). Escribe
+# exactamente los mismos bytes que openpyxl (lo prueba tests/test_informe_profundo.py); cualquier otro valor (fórmula,
+# código de error, booleano, texto largo o con caracteres no válidos) pasa por el camino normal de openpyxl.
+ESCRITURA_RAPIDA = True
+_INF = float("inf")
+
+
 class _EscritorDiferido(_ws_writer.WorksheetWriter):
     """Escribe las filas de una hoja «diferida» mientras se guarda el libro, sin guardarlas antes en memoria: openpyxl
     guarda cada celda como un objeto (unos 350 bytes), y el detalle de 60 000 líneas ocupaba unos 500 MB."""
@@ -57,9 +69,96 @@ class _EscritorDiferido(_ws_writer.WorksheetWriter):
         yield from super().rows()
         yield from self.ws._filas_diferidas()
 
+    def write_rows(self):
+        if not ESCRITURA_RAPIDA:
+            return super().write_rows()
+        xf = self.xf.send(True)
+        with xf.element("sheetData"):
+            for row_idx, row in super().rows():
+                self.write_row(xf, row, row_idx)
+            self._escribir_diferidas(xf)
+        self.xf.send(None)
+
+    def _escribir_diferidas(self, xf):
+        ws = self.ws
+        wb = ws.parent
+        dif = ws._diferida
+        letras = [get_column_letter(dif["col"] + j) for j in range(len(dif["cols"]))]
+        sid = {}                     # (columna, tipo) -> número de estilo, en el mismo orden en que openpyxl los agrega
+        escribir = xf._file
+        epoch, iso = wb.epoch, wb.iso_dates
+        memo = [{} for _ in letras]  # por columna: texto o fecha -> (tipo, XML, valor); nombres y fechas se repiten mucho
+        for i, valores in dif["valores"]():
+            if i in ws.row_dimensions:          # fila con alto o formato propio: camino normal
+                self.write_row(xf, [c for c, _ in dif["celdas"](i, valores)], i)
+                continue
+            fila = '%d" s="' % i
+            partes = ['<row r="%d">' % i]
+            for j, v in enumerate(valores):
+                t = type(v)
+                if t is str or t is datetime.datetime:
+                    m = memo[j]
+                    hecho = m.get(v)
+                    if hecho is None or type(hecho[2]) is not t:
+                        if len(m) >= 4096:          # memoria acotada: los valores casi únicos no la hacen crecer
+                            m.clear()
+                        hecho = m[v] = (*_celda_xml(v, epoch, iso), v)
+                    tipo, xml = hecho[0], hecho[1]
+                else:
+                    tipo, xml = _celda_xml(v, epoch, iso)
+                if xml is not None:
+                    s = sid.get((j, tipo), -1)
+                    if s == -1:
+                        if (j, tipo) not in dif["plantillas"]:
+                            dif["celda"](i, j, v)       # arma el estilo de la columna como lo hace el camino normal
+                        estilo = dif["plantillas"][(j, tipo)]
+                        s = sid[(j, tipo)] = wb._cell_styles.add(estilo) if any(estilo) else None
+                    if s is not None:
+                        partes.append('<c r="' + letras[j] + fila + str(s) + '" ' + xml)
+                        continue
+                escribir("".join(partes))
+                partes = []
+                c = dif["celda"](i, j, v)
+                if c._value is not None or c.has_style or c._comment:
+                    _write_cell(xf, ws, c, c.has_style)
+            partes.append("</row>")
+            escribir("".join(partes))
+
     def write_dimensions(self):
         from openpyxl.worksheet.dimensions import SheetDimension
         self.xf.send(SheetDimension(self.ws._dimension_diferida).to_tree())
+
+
+def _tipo(v):
+    return "n" if isinstance(v, (int, float)) and not isinstance(v, bool) else ("f" if hasattr(v, "year") else "t")
+
+
+def _celda_xml(v, epoch, iso):
+    """(tipo de valor, resto del XML de la celda después de r y s) igual al que escribe openpyxl; el XML es None si el
+    valor no es común (entonces lo escribe openpyxl)."""
+    t = type(v)
+    if t is str:
+        if len(v) > 32767 or (len(v) > 1 and v[0] == "=") or v in ERROR_CODES or ILLEGAL_CHARACTERS_RE.search(v):
+            return "t", None
+        if v == "":
+            return "t", 't="inlineStr" />'
+        quieto = v.strip()
+        if quieto and v != quieto:
+            return "t", 't="inlineStr"><is><t xml:space="preserve">' + _escape_cdata(v) + "</t></is></c>"
+        return "t", 't="inlineStr"><is><t>' + _escape_cdata(v) + "</t></is></c>"
+    if t is float:
+        if v != v or v == _INF or v == -_INF:
+            return "n", None
+        return "n", 't="n"><v>%.16g</v></c>' % v
+    if v is None:
+        return "t", 't="n" />'
+    if t is datetime.datetime:
+        if v.tzinfo is not None or iso:
+            return "f", None
+        return "f", 't="n"><v>%.16g</v></c>' % to_excel(v, epoch)
+    if t is int:
+        return "n", 't="n"><v>%.16g</v></c>' % v
+    return _tipo(v), None
 
 
 def _escritor(ws):
@@ -85,31 +184,46 @@ def _tabla(ws, df, fila, col=1, indice=None, formatos=None, ancho=None, diferida
         x.border = BORDE
     ws.row_dimensions[fila].height = 30
 
-    def filas(celda):
-        plantillas = {}  # (columna, tipo de valor) -> estilo ya armado: copiarlo es mucho más rápido que crear Font/Border en cada celda (20 000 filas)
+    plantillas = {}  # (columna, tipo de valor) -> estilo ya armado: copiarlo es mucho más rápido que crear Font/Border en cada celda (20 000 filas)
+
+    def valores():
         for i, fila_d in enumerate(d.itertuples(index=False), start=fila + 1):
-            hechas = []
-            for j, v in enumerate(fila_d):
-                if isinstance(v, float) and pd.isna(v):
-                    v = None
+            hechos = []
+            for v in fila_d:
+                if isinstance(v, float):
+                    if v != v:          # NaN: lo mismo que pd.isna para un número
+                        v = None
                 elif isinstance(v, pd.Timestamp):
                     v = v.to_pydatetime()
-                x = celda(i, col + j, v)
-                tipo = "n" if isinstance(v, (int, float)) and not isinstance(v, bool) else ("f" if hasattr(v, "year") else "t")
-                if (j, tipo) not in plantillas:
-                    x.font = Font(name=FUENTE)
-                    x.border = BORDE
-                    if tipo == "n":
-                        x.number_format = (formatos or {}).get(cols[j]) or _fmt(cols[j])
-                    elif tipo == "f":
-                        x.number_format = _fmt("Fecha")
-                    plantillas[(j, tipo)] = copy(x._style)
-                else:
-                    x._style = copy(plantillas[(j, tipo)])
-                hechas.append(x)
-            yield i, hechas
+                hechos.append(v)
+            yield i, hechos
+
+    def poner(x, j, v):
+        tipo = _tipo(v)
+        if (j, tipo) not in plantillas:
+            x.font = Font(name=FUENTE)
+            x.border = BORDE
+            if tipo == "n":
+                x.number_format = (formatos or {}).get(cols[j]) or _fmt(cols[j])
+            elif tipo == "f":
+                x.number_format = _fmt("Fecha")
+            plantillas[(j, tipo)] = copy(x._style)
+        else:
+            x._style = copy(plantillas[(j, tipo)])
+        return x
+
+    def celdas(celda, i, fila_v):
+        return [(poner(celda(i, col + j, v), j, v), v) for j, v in enumerate(fila_v)]
+
+    def filas(celda):
+        for i, fila_v in valores():
+            yield i, [x for x, _ in celdas(celda, i, fila_v)]
     if diferida:
-        ws._filas_diferidas = lambda: filas(lambda i, j, v: Cell(ws, row=i, column=j, value=v))
+        nueva = lambda i, j, v: Cell(ws, row=i, column=j, value=v)  # noqa: E731
+        ws._filas_diferidas = lambda: filas(nueva)          # camino de openpyxl (ESCRITURA_RAPIDA = False)
+        ws._diferida = {"col": col, "cols": cols, "valores": valores, "plantillas": plantillas,
+                        "celdas": lambda i, fila_v: celdas(nueva, i, fila_v),
+                        "celda": lambda i, j, v: poner(nueva(i, col + j, v), j, v)}
         ultima_col = get_column_letter(max([col + len(cols) - 1] + [c for _, c in ws._cells]))
         ws._dimension_diferida = "A1:%s%d" % (ultima_col, max(fila + len(d), max(r for r, _ in ws._cells)))
     else:
@@ -154,7 +268,12 @@ def construir(A, ruta, top=20):
     ws = wb.active
     ws.title = "Portada"
     _tit(ws, "Análisis de ventas · %s" % (ctx.get("Empresa") or "Cuenti"), " · ".join(x for x in (ctx.get("Sucursal", ""), "Período: %s" % ctx["Período"] if ctx.get("Período") else "", "Moneda %s" % m) if x))
-    kpis = [("Venta (antes de impuestos)", ind["venta"], '"%s" #,##0' % m), ("Facturas", ind.get("documentos", 0), "#,##0"), ("Venta por factura", ind.get("ticket", 0), '"%s" #,##0' % m)]
+    dz, money = ind.get("desglose"), '"%s" #,##0' % m
+    kpis = ([(label, dz[key], money) for label, key in (("Total con impuestos", "total_con_impuestos"), ("Subtotal (sin impuestos)", "subtotal"),
+                                                         ("Impuestos", "impuestos"), ("Domicilios", "domicilio"), ("Propinas", "propina"))
+             if key in dz] + ([("Total neto (con domicilios y propinas)", dz["total_neto"], money)] if "domicilio" in dz or "propina" in dz else [])
+            if dz else [("Venta (antes de impuestos)", ind["venta"], money)])
+    kpis += [("Facturas", ind.get("documentos", 0), "#,##0"), ("Venta por factura (antes de impuestos)" if dz else "Venta por factura", ind.get("ticket", 0), money)]
     if "cantidad" in ind:
         kpis.append(("Unidades", ind["cantidad"], "#,##0"))
     if "margen" in ind:

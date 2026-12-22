@@ -55,8 +55,13 @@ def ejes(ax, titulo):
     ax.set_axisbelow(True)
 
 
+def venta(f):
+    """La venta con impuestos de una fila; sin impuestos solo en una respuesta vieja que no la trae."""
+    return f.get("venta_total") if f.get("venta_total") is not None else f.get("venta")
+
+
 def barras(ax, filas, clave, titulo, color=BLUE, n=10):
-    filas = [f for f in filas if f.get("venta")][:n][::-1]
+    filas = [{**f, "venta": venta(f)} for f in filas if venta(f)][:n][::-1]
     ejes(ax, titulo)
     if not filas:
         ax.text(0.5, 0.5, "Sin datos", ha="center", va="center", color=MUTED, transform=ax.transAxes)
@@ -89,13 +94,17 @@ def main():
     gs = fig.add_gridspec(3, 3, height_ratios=[0.55, 1.6, 1.6], hspace=0.55, wspace=0.42,
                           left=0.05, right=0.98, top=0.9, bottom=0.05)
     fig.suptitle(f"Ventas · {titulo_periodo}", x=0.05, ha="left", fontsize=20, fontweight="bold", color=INK)
-    fig.text(0.05, 0.925, f"Sin impuestos, netas de devoluciones · comparado con {comp} y con el año anterior",
-             fontsize=10, color=MUTED)
+    full = k.get("venta_total") is not None              # an answer from before the taxes keeps working
+    dz = k.get("desglose") or {}
+    extras = " + ".join(x for x, key in (("domicilios", "domicilio"), ("propinas", "propina")) if dz.get(key))
+    fig.text(0.05, 0.925, (f"Con impuestos (antes de impuestos {pesos(k['venta'])}, impuestos {pesos(k.get('impuestos'))})"
+                           + (f"; total neto con {extras}: {pesos(dz['total_neto'])}" if extras else "") if full else "Sin impuestos")
+             + f", netas de devoluciones · comparado con {comp} y con el año anterior", fontsize=10, color=MUTED)
 
     # KPI cards
-    cards = [("Venta", pesos(k["venta"]), var.get("venta")), ("Documentos", f"{k['documentos']:,}".replace(",", "."), var.get("documentos")),
-             ("Ticket promedio", pesos(k["ticket"], corto=False), var.get("ticket")),
-             ("vs. año anterior", pct(var.get("venta_vs_ano_anterior")), None)]
+    cards = [("Venta con impuestos" if full else "Venta sin impuestos", pesos(k["venta_total"] if full else k["venta"]), var.get("venta_total" if full else "venta")), ("Documentos", f"{k['documentos']:,}".replace(",", "."), var.get("documentos")),
+             ("Ticket con impuestos" if full else "Ticket sin impuestos", pesos(k["ticket_total"] if full else k["ticket"], corto=False), var.get("ticket_total" if full else "ticket")),
+             ("vs. año anterior", pct(var.get("venta_total_vs_ano_anterior" if full else "venta_vs_ano_anterior")), None)]
     if k.get("margen_pct") is not None:
         cards.insert(3, ("Margen", f"{k['margen_pct']:.1f} %".replace(".", ","), None))
     sub = gs[0, :].subgridspec(1, len(cards), wspace=0.15)
@@ -129,7 +138,7 @@ def main():
 
     # payment methods (donut)
     ax = fig.add_subplot(gs[1, 2])
-    pagos = [p for p in (d.get("medios_pago") or []) if p.get("venta")][:6]
+    pagos = [{**p, "venta": venta(p)} for p in (d.get("medios_pago") or []) if venta(p)][:6]
     ax.set_title("Medios de pago", loc="left", fontsize=11, color=INK, fontweight="bold", pad=8)
     if pagos:
         colores = [BLUE, "#54aeff", "#8250df", AMBER, GREEN, GREY]
@@ -171,12 +180,16 @@ def main():
     fig.savefig(a.salida, facecolor="white")
 
     # 3 headline lines, straight from the data
-    sym, _ = flecha(var.get("venta"))
+    T = "venta_total" if full else "venta"
+    sym, _ = flecha(var.get(T))
     top = (d.get("top_productos") or [{}])[0]
     pico = max(horas, key=lambda x: x["actual"]) if horas else None
-    print(f"TITULAR 1: Venta {pesos(k['venta'])} ({sym} {pct(var.get('venta'))} vs {comp}; {pct(var.get('venta_vs_ano_anterior'))} vs año anterior)")
+    print(f"TITULAR 1: Venta con impuestos {pesos(k[T])}, sin impuestos {pesos(k['venta'])} ({sym} {pct(var.get(T))} vs {comp}; {pct(var.get(T + '_vs_ano_anterior'))} vs año anterior)"
+          + (f"; total neto con domicilios y propinas {pesos(dz['total_neto'])}" if extras else "") if full else
+          f"TITULAR 1: Venta sin impuestos {pesos(k[T])} ({sym} {pct(var.get(T))} vs {comp}; {pct(var.get(T + '_vs_ano_anterior'))} vs año anterior)")
     docs = f"{k['documentos']:,}".replace(",", ".")
-    print(f"TITULAR 2: {docs} documentos, ticket {pesos(k['ticket'], corto=False)} ({pct(var.get('ticket'))})")
+    tk = "ticket_total" if full else "ticket"
+    print(f"TITULAR 2: {docs} documentos, ticket {pesos(k[tk], corto=False)} ({pct(var.get(tk))})")
     print("TITULAR 3: " + (f"Producto líder {top.get('producto')} ({pesos(top.get('venta'))})" if top else "Sin productos")
           + (f"; hora pico {pico['hora']}:00" if pico else ""))
     print(f"IMAGEN: {os.path.abspath(a.salida)}")

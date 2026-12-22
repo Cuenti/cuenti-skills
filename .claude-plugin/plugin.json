@@ -1,6 +1,6 @@
 {
   "name": "cuenti-analista",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Skills del Analista de Cuenti: ventas, pedidos, anomalías, cierres de caja, comisiones, plano de la tienda y asesor del negocio, conectadas al conector oficial de Cuenti.",
   "author": {
     "name": "Cuenti",

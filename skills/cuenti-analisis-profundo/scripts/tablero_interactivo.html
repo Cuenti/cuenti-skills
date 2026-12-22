@@ -11,7 +11,7 @@
   --surface-0: #f6f6f8; --surface-1: #ffffff; --border: #e4e4e8;
   --text-primary: #191919; --text-secondary: #666666;
   --series-1: #257de0; --series-2: #f47230; --grid: #ececf0;
-  --good: #008a17; --critical: #ec4647;
+  --good: #008a17; --critical: #c9282a;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) .viz-root {
@@ -31,6 +31,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
+.hosted .viz-root { min-height: 0 !important; }      /* inside a frame 100vh is the height it was given: it would never shrink */
 .viz-root { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--surface-0);
   color: var(--text-primary); padding: 16px; min-height: 100vh; }
 header { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; justify-content: space-between; }
@@ -40,13 +41,22 @@ h1 { font-size: 20px; margin: 0; }
 .filters button { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
   border-radius: 999px; padding: 6px 14px; font: inherit; cursor: pointer; }
 .filters button[aria-pressed="true"] { background: var(--series-1); border-color: var(--series-1); color: #fff; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpis { display: grid; gap: 12px; margin-bottom: 16px; }
+.kpis-main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.kpis-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; }
+.kpi .label { color: var(--text-secondary); font-size: 13px; }
+.kpi .value { font-size: 22px; font-weight: 650; line-height: 1.2; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+.kpis-main .value { font-size: 32px; }
+.kpis-more .value { font-size: clamp(15px, 4.4vw, 22px); }      /* hundreds of millions fit on a phone */
+.kpi .delta { display: block; font-size: 12px; color: var(--text-secondary); }
+.kpi .sum { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 13px; color: var(--text-secondary); }
+.kpi .sum b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.kpi .vs { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.kpi .vs .delta { display: grid; grid-template-columns: 74px 1fr; gap: 8px; padding: 3px 0; font-size: 13px; }
+.kpi .up, .kpi .down { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
-.kpi .label { color: var(--text-secondary); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
-.kpi .value { font-size: 26px; font-weight: 650; margin: 4px 0; font-variant-numeric: tabular-nums; }
-.kpi .delta { font-size: 12px; color: var(--text-secondary); }
 .up { color: var(--good); } .down { color: var(--critical); }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
 .card h2 { font-size: 14px; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .card h2 .toggle button { font-size: 12px; padding: 3px 10px; }
 .chart { position: relative; height: 260px; }
@@ -57,6 +67,15 @@ td.n, th.n { text-align: right; }
 .alert { display: flex; gap: 8px; align-items: flex-start; }
 .alert .icon { font-weight: 700; color: var(--critical); }
 .muted { color: var(--text-secondary); font-size: 12px; }
+.below { list-style: none; margin: 10px 0 0; padding: 0; }
+.below.open { max-height: 340px; overflow-y: auto; }
+.below li { padding: 8px 4px 8px 0; border-top: 1px solid var(--border); }
+.below .row { display: flex; justify-content: space-between; gap: 12px; }
+.below .name { min-width: 0; overflow-wrap: anywhere; }
+.below .loss { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.below .check { display: inline-block; margin-top: 4px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; }
+.more { margin-top: 8px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  border-radius: 999px; padding: 6px 14px; font: inherit; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -68,13 +87,13 @@ td.n, th.n { text-align: right; }
   <div class="filters" id="periodos" role="group" aria-label="Periodo"></div>
   <section class="kpis" id="kpis"></section>
   <section class="grid">
-    <div class="card"><h2>Venta por hora <span class="filters toggle" id="t-hora" role="group" aria-label="Vista"></span></h2>
+    <div class="card"><h2>Venta por hora <small id="b-hora"></small> <span class="filters toggle" id="t-hora" role="group" aria-label="Vista"></span></h2>
       <div class="chart" id="hora-grafico"><canvas id="c-hora" aria-label="Venta por hora"></canvas></div>
       <div id="hora-tabla" hidden style="max-height:260px;overflow:auto"><table id="tabla-hora"></table></div></div>
     <div class="card"><h2>Top productos <span class="filters toggle" id="t-top" role="group" aria-label="Medida"></span></h2>
       <div class="chart"><canvas id="c-top" aria-label="Top productos"></canvas></div></div>
-    <div class="card"><h2>Categorías</h2><div class="chart"><canvas id="c-cat" aria-label="Venta por categoría"></canvas></div></div>
-    <div class="card"><h2>Medios de pago</h2><div class="chart"><canvas id="c-pago" aria-label="Venta por medio de pago"></canvas></div></div>
+    <div class="card"><h2>Categorías <small id="b-cat"></small></h2><div class="chart"><canvas id="c-cat" aria-label="Venta por categoría"></canvas></div></div>
+    <div class="card"><h2>Medios de pago <small id="b-pago"></small></h2><div class="chart"><canvas id="c-pago" aria-label="Venta por medio de pago"></canvas></div></div>
     <div class="card"><h2>Sucursales</h2><table id="t-suc"></table></div>
     <div class="card"><h2>Alertas</h2><div id="alertas"></div></div>
   </section>
@@ -86,6 +105,7 @@ td.n, th.n { text-align: right; }
 // the host sends the tool result by postMessage and the period buttons ask the host for the tool again.
 const RAW = document.getElementById("datos").textContent.trim();
 const HOSTED = RAW === "__" + "DATOS__";
+if (HOSTED) document.documentElement.classList.add("hosted");
 const HOST_PERIODS = ["ayer", "ultimos_7_dias", "mes_actual", "mes_anterior"];
 let D = HOSTED ? {empresa: "", periodos: {}, inicial: null} : JSON.parse(RAW);
 let order = HOSTED ? HOST_PERIODS.slice() : Object.keys(D.periodos);
@@ -94,6 +114,8 @@ let toolArgs = {};
 let loading = null;
 let topMetric = "venta";
 let hourTable = false;
+let belowOpen = null;                 // the period whose list of products under cost is open
+let hidePeriods = false;              // the app that shows the page has its own date selector
 const charts = {};
 const css = n => getComputedStyle(document.getElementById("root")).getPropertyValue(n).trim();
 const money = v => v == null ? "—" : "$" + Math.round(v).toLocaleString("es-CO");
@@ -104,11 +126,13 @@ const pct = v => v == null ? "—" : (v > 0 ? "+" : "") + Number(v).toLocaleStri
 const NAMES = {hoy: "Hoy", ayer: "Ayer", ultimos_7_dias: "Últimos 7 días", ultimos_30_dias: "Últimos 30 días",
   mes_actual: "Mes actual", mes_anterior: "Mes anterior", ano_actual: "Año actual"};
 
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+
 function delta(v, label) {
-  if (v == null) return `<span class="delta">${label}: sin dato</span>`;
+  if (v == null) return `<span class="delta"><span>Sin dato</span> <span>${label}</span></span>`;
   const cls = v > 0 ? "up" : v < 0 ? "down" : "";
   const arrow = v > 0 ? "▲" : v < 0 ? "▼" : "■";
-  return `<span class="delta"><span class="${cls}">${arrow} ${pct(v)}</span> ${label}</span>`;
+  return `<span class="delta"><span class="${cls}">${arrow} ${pct(v)}</span> <span>${label}</span></span>`;
 }
 function variation(a, b) { return a == null || !b ? null : 100 * (a / b - 1); }
 
@@ -134,6 +158,7 @@ function bar(id, labels, datasets, horizontal, fmt) {
 
 function renderPeriods() {
   const box = document.getElementById("periodos");
+  if (hidePeriods) { box.style.display = "none"; box.innerHTML = ""; return; }
   box.innerHTML = order.map(p => `<button type="button" data-p="${p}" aria-pressed="${p === current}">${NAMES[p] || p}${loading === p ? " …" : ""}</button>`).join("");
   box.querySelectorAll("button").forEach(b => b.onclick = () => choose(b.dataset.p));
 }
@@ -150,57 +175,100 @@ function render() {
   const t = D.periodos[current];
   if (!t) { document.getElementById("kpis").innerHTML = `<p class="muted">Cargando…</p>`; return; }
   const k = t.kpis || {}, kc = t.kpis_comparacion || {}, ka = t.kpis_ano_anterior || {};
-  const v = t.variacion_pct || {};
+  const v = t.variacion_pct || {}, x = t.textos || {};       // what each variation is compared with, in words
+  const vs = x.comparacion || "frente al periodo anterior";
   document.getElementById("titulo").textContent = `Tablero · ${D.empresa || ""}${D.sucursal ? " · " + D.sucursal : ""}`;
-  document.getElementById("rango").textContent = `${t.periodo.desde} a ${t.periodo.hasta} · comparado con ${t.comparado_con.desde} a ${t.comparado_con.hasta}`;
+  document.getElementById("rango").textContent = x.periodo || `${t.periodo.desde} a ${t.periodo.hasta} · comparado con ${t.comparado_con.desde} a ${t.comparado_con.hasta}`;
   document.getElementById("generado").textContent = D.generado ? `Datos al ${D.generado}` : "";
-  const tiles = [
-    ["Venta", money(k.venta), delta(v.venta, "vs anterior") + "<br>" + delta(v.venta_vs_ano_anterior, "vs año anterior")],
-    ["Documentos", num(k.documentos), delta(v.documentos, "vs anterior")],
-    ["Ticket promedio", money(k.ticket), delta(v.ticket, "vs anterior")],
-    ["Margen", k.margen_pct == null ? "—" : num(k.margen_pct) + " %", `<span class="delta">antes ${kc.margen_pct == null ? "—" : num(kc.margen_pct) + " %"}</span>`],
-    ["Devoluciones", money(k.devoluciones), `<span class="delta">antes ${money(kc.devoluciones)}</span>`],
+  const full = k.venta_total != null, T = full ? "venta_total" : "venta";      // an answer from before the taxes keeps working
+  const base = full ? "con impuestos" : "sin impuestos", sale = "Venta " + base;        // every sales figure says its base
+  ["b-hora", "b-cat", "b-pago"].forEach(id => { document.getElementById(id).textContent = base; });
+  const line = (l, n) => `<div class="sum"><span>${l}</span><b>${money(n)}</b></div>`;
+  const din = t.dinero_recibido, day = t.periodo.desde === t.periodo.hasta;
+  const card = ([l, val, d]) => `<div class="card kpi"><div class="label">${l}</div><div class="value">${val}</div>${d}</div>`;
+  const main = [
+    [full ? "Venta con impuestos" : "Venta sin impuestos", money(k[T]), (full ? line("Sin impuestos", k.venta) + line("Impuestos", k.impuestos) : "") + `<div class="vs">` +
+      delta(v[T], vs) + (x.dia_anterior ? delta(v[T + "_vs_dia_anterior"], x.dia_anterior) : "") + delta(v[T + "_vs_ano_anterior"], x.ano_anterior || "frente al año pasado") + "</div>"],
+    ...(din ? [["Dinero recibido", money(din.total), line(day ? "De ventas del día" : "De ventas del periodo", din.de_ventas_del_periodo) +
+      (din.de_facturas_anteriores ? line("De facturas anteriores", din.de_facturas_anteriores) : "") + (din.otros ? line("Otros recibos de clientes", din.otros) : "")]] : []),
   ];
-  document.getElementById("kpis").innerHTML = tiles.map(([l, val, d]) =>
-    `<div class="card kpi"><div class="label">${l}</div><div class="value">${val}</div>${d}</div>`).join("");
+  const more = [
+    ["Documentos", num(k.documentos), delta(v.documentos, vs)],
+    ["Ticket promedio " + base, money(full ? k.ticket_total : k.ticket), (full ? line("Sin impuestos", k.ticket) : "") + delta(full ? v.ticket_total : v.ticket, vs)],
+    ["Margen", k.margen_pct == null ? "—" : num(k.margen_pct) + " %", `<span class="delta">${kc.margen_pct == null ? "—" : num(kc.margen_pct) + " %"} ${x.comparado ? "el " + x.comparado : "antes"}</span>`],
+    ["Devoluciones " + base, money(full ? k.devoluciones_total : k.devoluciones), `<span class="delta">${money(full ? kc.devoluciones_total : kc.devoluciones)} ${x.comparado ? "el " + x.comparado : "antes"}</span>`],
+    ...(k.domicilios ? [["Domicilios", money(k.domicilios), ""]] : []),
+    ...(k.propinas ? [["Propinas", money(k.propinas), ""]] : []),
+  ];
+  const dz = k.desglose;                     // total with taxes + delivery + tip: only when there was any
+  if (dz && dz.total_neto != null && (dz.domicilio || dz.propina))
+    main.splice(1, 0, ["Total neto", money(dz.total_neto), line("Total con impuestos", dz.total_con_impuestos) +
+      (dz.domicilio ? line("Domicilios", dz.domicilio) : "") + (dz.propina ? line("Propinas", dz.propina) : "")]);
+  document.getElementById("kpis").innerHTML = `<div class="kpis-main">${main.map(card).join("")}</div><div class="kpis-more">${more.map(card).join("")}</div>`;
   const ph = t.por_hora || [];
   bar("c-hora", ph.map(r => r.hora + ":00"), [
-    {label: "Este periodo", data: ph.map(r => r.actual), backgroundColor: css("--series-1")},
-    {label: "Periodo anterior", data: ph.map(r => r.anterior), backgroundColor: css("--series-2")}], false);
+    {label: x.este || "Este periodo", data: ph.map(r => r.actual), backgroundColor: css("--series-1")},
+    {label: x.comparado || "Periodo anterior", data: ph.map(r => r.anterior), backgroundColor: css("--series-2")}], false);
   const th = document.getElementById("t-hora");
   th.innerHTML = ["Gráfico", "Tabla"].map(m => `<button type="button" data-v="${m}" aria-pressed="${(m === "Tabla") === hourTable}">${m}</button>`).join("");
   th.querySelectorAll("button").forEach(b => b.onclick = () => { hourTable = b.dataset.v === "Tabla"; render(); });
   document.getElementById("hora-grafico").hidden = hourTable;
   document.getElementById("hora-tabla").hidden = !hourTable;
-  document.getElementById("tabla-hora").innerHTML = `<thead><tr><th>Hora</th><th class="n">Este periodo</th><th class="n">Periodo anterior</th></tr></thead><tbody>` +
+  document.getElementById("tabla-hora").innerHTML = `<thead><tr><th>Hora</th><th class="n">${x.este || "Este periodo"}</th><th class="n">${x.comparado || "Periodo anterior"}</th></tr></thead><tbody>` +
     ph.map(r => `<tr><td>${r.hora}:00</td><td class="n">${money(r.actual)}</td><td class="n">${money(r.anterior)}</td></tr>`).join("") + "</tbody>";
   const top = t.top_productos || [];
   const tb = document.getElementById("t-top");
-  tb.innerHTML = ["venta", "unidades"].map(m => `<button type="button" data-m="${m}" aria-pressed="${m === topMetric}">${m === "venta" ? "Venta" : "Unidades"}</button>`).join("");
+  tb.innerHTML = ["venta", "unidades"].map(m => `<button type="button" data-m="${m}" aria-pressed="${m === topMetric}">${m === "venta" ? sale : "Unidades"}</button>`).join("");
   tb.querySelectorAll("button").forEach(b => b.onclick = () => { topMetric = b.dataset.m; render(); });
-  bar("c-top", top.map(r => r.producto), [{label: topMetric === "venta" ? "Venta" : "Unidades",
-    data: top.map(r => r[topMetric]), backgroundColor: css("--series-1")}], true, topMetric === "venta" ? moneyShort : num);
+  bar("c-top", top.map(r => r.producto), [{label: topMetric === "venta" ? sale : "Unidades",
+    data: top.map(r => topMetric === "venta" && r.venta_total != null ? r.venta_total : r[topMetric]), backgroundColor: css("--series-1")}], true, topMetric === "venta" ? moneyShort : num);
   const cat = t.categorias || [];
-  bar("c-cat", cat.map(r => r.categoria || "Sin categoría"), [{label: "Venta", data: cat.map(r => r.venta), backgroundColor: css("--series-1")}], true);
+  bar("c-cat", cat.map(r => r.categoria || "Sin categoría"), [{label: sale, data: cat.map(r => r.venta_total ?? r.venta), backgroundColor: css("--series-1")}], true);
   const mp = t.medios_pago || [];
-  bar("c-pago", mp.map(r => r.medio), [{label: "Venta", data: mp.map(r => r.venta), backgroundColor: css("--series-1")}], true);
-  renderBranches(t.sucursales || [], "venta", true);
-  const a = t.alertas || {};
-  document.getElementById("alertas").innerHTML = [
-    a.productos_bajo_costo ? `<div class="alert"><span class="icon">!</span><div><b>${num(a.productos_bajo_costo)} producto(s)</b> vendidos por debajo del costo: pérdida de ${money(a.perdida_bajo_costo)}.</div></div>` : "",
-    a.devoluciones ? `<div class="alert"><span class="icon">!</span><div>Devoluciones del periodo: <b>${money(a.devoluciones)}</b>.</div></div>` : "",
-  ].join("") || `<p class="muted">Sin alertas en este periodo.</p>`;
-  document.getElementById("nota").textContent = D.nota || "";
+  bar("c-pago", mp.map(r => r.medio), [{label: sale, data: mp.map(r => r.venta_total ?? r.venta), backgroundColor: css("--series-1")}], true);
+  renderBranches((t.sucursales || []).map(r => ({...r, venta: r.venta_total ?? r.venta})), "venta", true, sale);
+  renderAlerts(t.alertas || {}, full);
+  document.getElementById("nota").textContent = full ? "Las ventas y las gráficas incluyen impuestos; domicilios y propinas van aparte y se suman en el total neto. El margen se calcula antes de impuestos. Dinero recibido son los pagos que entraron en esas fechas: no incluye lo vendido a crédito y no es el cierre de caja." : D.nota || "";
   sendSize();
 }
-function renderBranches(rows, key, desc) {
+const BELOW_FEW = 5;
+function belowItem(r) {
+  const units = Number(r.unidades).toLocaleString("es-CO", {maximumFractionDigits: 3});
+  return `<li><div class="row"><span class="name">${esc(r.producto || "Producto " + (r.product_id ?? "sin nombre"))}</span><span class="loss">${money(r.perdida)}</span></div>` +
+    `<div class="muted">${units} ${Number(r.unidades) === 1 ? "unidad" : "unidades"}. Se vendió en ${money(r.venta)} y costó ${money(r.costo)}, sin impuestos</div>` +
+    (r.costo_por_revisar ? `<span class="check">Revisa el costo</span>` : "") + "</li>";
+}
+function belowList(a) {               // which products: the largest losses, and the rest on demand
+  const rows = Array.isArray(a.productos_bajo_costo_detalle) ? a.productos_bajo_costo_detalle : [];      // an answer from before the list: nothing
+  if (!rows.length) return "";
+  const capped = a.productos_bajo_costo > rows.length;
+  const many = rows.length > BELOW_FEW, open = many && belowOpen === current, shown = open ? rows : rows.slice(0, BELOW_FEW);
+  return `<ul class="below${open ? " open" : ""}" id="bajo-costo" aria-label="Productos vendidos por debajo del costo"${open ? ' tabindex="0"' : ""}>${shown.map(belowItem).join("")}</ul>` +
+    (shown.some(r => r.costo_por_revisar) ? `<p class="muted">«Revisa el costo»: puede ser un costo mal escrito y no una pérdida real.</p>` : "") +
+    (open && capped ? `<p class="muted">Se muestran los ${rows.length} de mayor pérdida.</p>` : "") +
+    (many ? `<button type="button" class="more" id="ver-bajo-costo" aria-expanded="${open}" aria-controls="bajo-costo">${open ? "Ver menos" : "Ver los " + rows.length + (capped ? " de mayor pérdida" : "")}</button>` : "");
+}
+function renderAlerts(a, full) {
+  document.getElementById("alertas").innerHTML = [
+    a.productos_bajo_costo ? `<div class="alert"><span class="icon">!</span><div><b>${num(a.productos_bajo_costo)} producto(s)</b> vendidos por debajo del costo: pérdida de ${money(a.perdida_bajo_costo)}.</div></div>` + belowList(a) : "",
+    a.devoluciones && !full ? `<div class="alert"><span class="icon">!</span><div>Devoluciones del periodo: <b>${money(a.devoluciones)}</b>.</div></div>` : "",
+  ].join("") || `<p class="muted">Sin alertas en este periodo.</p>`;
+  const more = document.getElementById("ver-bajo-costo");
+  if (more) more.onclick = () => {
+    belowOpen = belowOpen === current ? null : current;
+    renderAlerts(a, full);
+    document.getElementById("ver-bajo-costo").focus({preventScroll: true});
+    sendSize();
+  };
+}
+function renderBranches(rows, key, desc, sale) {
   const total = rows.reduce((s, r) => s + (r.venta || 0), 0);
   const sorted = [...rows].sort((x, y) => (desc ? -1 : 1) * ((x[key] > y[key]) - (x[key] < y[key])));
   const th = (k, label, n) => `<th class="${n ? "n" : ""}" data-k="${k}">${label}${k === key ? (desc ? " ▼" : " ▲") : ""}</th>`;
   const tbl = document.getElementById("t-suc");
-  tbl.innerHTML = `<thead><tr>${th("sucursal", "Sucursal")}${th("venta", "Venta", 1)}${th("documentos", "Docs", 1)}<th class="n">%</th></tr></thead><tbody>` +
+  tbl.innerHTML = `<thead><tr>${th("sucursal", "Sucursal")}${th("venta", sale, 1)}${th("documentos", "Docs", 1)}<th class="n">%</th></tr></thead><tbody>` +
     sorted.map(r => `<tr><td>${r.sucursal}</td><td class="n">${money(r.venta)}</td><td class="n">${num(r.documentos)}</td><td class="n">${total ? num(100 * r.venta / total) + " %" : "—"}</td></tr>`).join("") + "</tbody>";
-  tbl.querySelectorAll("th[data-k]").forEach(h => h.onclick = () => renderBranches(rows, h.dataset.k, h.dataset.k === key ? !desc : true));
+  tbl.querySelectorAll("th[data-k]").forEach(h => h.onclick = () => renderBranches(rows, h.dataset.k, h.dataset.k === key ? !desc : true, sale));
 }
 // ---- MCP Apps bridge (JSON-RPC over postMessage, protocol 2026-01-26), only when hosted
 let rpcId = 0;
@@ -214,7 +282,7 @@ function notify(method, params) { window.parent.postMessage({jsonrpc: "2.0", met
 let lastSize = "";
 function sendSize() {             // the host sizes the iframe from this (also sent after every render)
   if (!HOSTED) return;
-  const size = {width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight};
+  const size = {width: document.documentElement.scrollWidth, height: Math.ceil(document.getElementById("root").getBoundingClientRect().bottom + window.scrollY)};      // the content: scrollHeight is never less than the frame
   if (JSON.stringify(size) !== lastSize) { lastSize = JSON.stringify(size); notify("ui/notifications/size-changed", size); }
 }
 function unwrap(result) {
@@ -258,7 +326,12 @@ if (HOSTED) {
     }
   });
   rpc("ui/initialize", {appInfo: {name: "cuenti-tablero", version: "1.0.0"}, appCapabilities: {}, protocolVersion: "2026-01-26"})
-    .then(r => { applyTheme(r && r.hostContext); notify("ui/notifications/initialized", {}); })
+    .then(r => {
+      applyTheme(r && r.hostContext);
+      hidePeriods = !!(r && r.hostContext && r.hostContext.cuenti && r.hostContext.cuenti.ocultarPeriodos);
+      if (hidePeriods) renderPeriods();
+      notify("ui/notifications/initialized", {});
+    })
     .catch(() => {});
   new ResizeObserver(sendSize).observe(document.body);
   render();

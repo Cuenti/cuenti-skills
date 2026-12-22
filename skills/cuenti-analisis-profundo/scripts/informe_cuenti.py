@@ -31,7 +31,15 @@ def _bloques(A, graficos):
     B.append(("h1", "Informe de análisis de ventas · %s" % (ctx.get("Empresa") or "Cuenti")))
     B.append(("p", " · ".join(x for x in (ctx.get("Sucursal", ""), "Período: %s" % ctx["Período"] if ctx.get("Período") else "", "Moneda %s" % m) if x)))
     B.append(("h2", "Resumen ejecutivo"))
-    resumen = "En este período vendiste **%s** (antes de impuestos)" % cl.dinero(ind["venta"], m)
+    dz = ind.get("desglose")
+    if dz:        # lo que reconoce el dueño primero: la venta con impuestos; el subtotal y el margen van antes de impuestos
+        resumen = "En este período vendiste **%s** con impuestos (subtotal %s + impuestos %s)" % (
+            cl.dinero(dz["total_con_impuestos"], m), cl.dinero(dz["subtotal"], m), cl.dinero(dz["impuestos"], m))
+        extras = [n for n, k in (("domicilios", "domicilio"), ("propinas", "propina")) if dz.get(k)]
+        if extras:
+            resumen += "; con %s, el total neto es **%s**" % (" y ".join(extras), cl.dinero(dz["total_neto"], m))
+    else:
+        resumen = "En este período vendiste **%s** (antes de impuestos)" % cl.dinero(ind["venta"], m)
     if "documentos" in ind:
         resumen += " en **%s facturas**, con una venta promedio de **%s** por factura" % (cl.numero(ind["documentos"]), cl.dinero(ind["ticket"], m))
     if "margen" in ind:

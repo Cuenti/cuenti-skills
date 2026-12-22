@@ -196,7 +196,7 @@ def q_puente(c, a):
     print("De las ventas a lo ingresado (por qué ventas y dinero no coinciden):")
     for signo, texto, valor in (("", "Ventas del período (por factura)", p["ventas"]), ("−", "Por cobrar (facturas con saldo)", p["por_cobrar"]),
                                 ("=", "Pagos de esas facturas recibidos en el cierre", p["pagos_facturas_ventana"]), ("+", "Abonos de ventas de otros días", p["abonos_otras_ventas"]),
-                                ("+", "Base de caja", p["base"]), ("+", "Otros ingresos sin factura", p["otros_sin_factura"]), ("=", "Total ingresado", p["ingresos"])):
+                                ("+", "Base de caja", p["base"]), ("+",) + c.otros_ingresos(), ("=", "Total ingresado", p["ingresos"])):
         print("  %s %s %s" % (signo.ljust(1), texto.ljust(48), dinero(valor).rjust(16)))
     print("\nPropina (%s) y domicilios (%s) vienen incluidos dentro de los pagos." % (dinero(c.propina), dinero(c.domicilio)))
 

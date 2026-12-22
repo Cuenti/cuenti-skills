@@ -479,6 +479,7 @@ class VistaBloques:
             res["cantidad"] = float(self.suma("Cantidad"))
         if "T.Neto" in self._cols:
             res["neto"] = float(self.suma("T.Neto"))
+            res["desglose"] = cl.desglose(venta, res["neto"], *(self.suma(c) if c in self._cols else 0.0 for c in ("Domicilio", "Propina")))
         if self.tiene("T.Costo"):
             res["costo"] = float(self.suma("T.Costo"))
             res["utilidad"] = float(venta - res["costo"])

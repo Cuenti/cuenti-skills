@@ -27,7 +27,8 @@ Diferencia **positiva = sobrante**, **negativa = faltante**.
 ## Créditos y abonos
 - **Abono:** pago recibido un día distinto al de su factura (y que tiene fecha de factura).
 - **Saldo por cobrar de una factura** (cálculo de la skill) = valor de la factura (Σ `tota_neto` de sus líneas) − pagos recibidos en este cierre; se cuenta solo si el saldo supera $ 1 (±0,5 es redondeo).
-- **Puente ventas → ingresos:** ventas − por cobrar = pagos de esas facturas; + abonos de ventas de otros días + base + otros ingresos sin factura = total ingresado.
+- **Ventas de días anteriores ya pagadas:** el archivo solo trae los pagos de este cierre. Una factura con fecha anterior al inicio del cierre y sin pago aquí puede haberse pagado en otro cierre: con los datos de Cuenti (el conector lo consulta) sale de «por cobrar» y se dice aparte («ya pagadas en otro cierre»). Sin esos datos, dila como «sin pago en este cierre», no como deuda segura.
+- **Puente ventas → ingresos:** ventas − por cobrar = pagos de esas facturas; + abonos de ventas de otros días + base + otros ingresos sin factura = total ingresado. Cuentan como venta las facturas (tipo 1) y las remisiones (tipo 9). Si un pago trae su factura pero las líneas de esa factura no llegaron, se muestra como «Pagos de ventas sin el detalle de su factura», nunca como «otros ingresos».
 
 ## Inventario
 `diferencia = existencias del sistema − existencias contadas` → positivo = falta producto físico (signo contrario al dinero). Hay descuadre si |diferencia| > 0,01.

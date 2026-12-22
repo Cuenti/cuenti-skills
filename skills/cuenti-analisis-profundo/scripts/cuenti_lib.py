@@ -738,10 +738,26 @@ def indicadores(df):
         res["cantidad"] = float(df["Cantidad"].sum())
     if "T.Neto" in df:
         res["neto"] = float(df["T.Neto"].sum())
+        res["desglose"] = desglose(venta, res["neto"], *(df[c].sum() if c in df else 0.0 for c in ("Domicilio", "Propina")))
     if "T.Costo" in df and df["T.Costo"].notna().any():
         res["costo"] = float(df["T.Costo"].sum())
         res["utilidad"] = float(venta - res["costo"])
         res["margen"] = float(res["utilidad"] / venta * 100) if venta else 0.0
+    return res
+
+
+def desglose(venta, neto, domicilio=0.0, propina=0.0):
+    """Desglose de la venta en el orden que entiende el dueño: subtotal (sin impuestos), impuestos, total con impuestos,
+    domicilio y propina (solo si hubo) y total neto = total con impuestos + domicilio + propina. Recibe sumas: T.Neto del
+    documento ya trae domicilio y propina cuando el archivo tiene esas columnas, así que se restan para dejar el total con impuestos."""
+    dom, tip = round(float(domicilio or 0), 2), round(float(propina or 0), 2)
+    total = round(float(neto) - dom - tip, 2)
+    res = {"subtotal": round(float(venta), 2), "impuestos": round(total - round(float(venta), 2), 2), "total_con_impuestos": total}
+    if dom:
+        res["domicilio"] = dom
+    if tip:
+        res["propina"] = tip
+    res["total_neto"] = round(total + dom + tip, 2)
     return res
 
 

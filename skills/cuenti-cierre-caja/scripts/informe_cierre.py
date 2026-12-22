@@ -139,7 +139,7 @@ ul{margin:6px 0 0 18px;padding:0}li{margin:3px 0}.nota{color:var(--gris);font-si
     if c.tiene_detalle_ventas and (c.lineas or c.productos):
         pu = c.puente
         puente = [("Ventas del período", dinero(pu["ventas"])), ("− Por cobrar (facturas con saldo)", dinero(pu["por_cobrar"])), ("= Pagos de esas facturas recibidos en el cierre", dinero(pu["pagos_facturas_ventana"])),
-                  ("+ Abonos de ventas de otros días", dinero(pu["abonos_otras_ventas"])), ("+ Base de caja", dinero(pu["base"])), ("+ Otros ingresos sin factura", dinero(pu["otros_sin_factura"])), ("= Total recibido", dinero(pu["ingresos"]))]
+                  ("+ Abonos de ventas de otros días", dinero(pu["abonos_otras_ventas"])), ("+ Base de caja", dinero(pu["base"])), ("+ " + c.otros_ingresos()[0], dinero(c.otros_ingresos()[1])), ("= Total recibido", dinero(pu["ingresos"]))]
         P.append("<section><h2>Ventas y créditos</h2><h3>Por qué las ventas y el dinero recibido no coinciden</h3>%s" % tabla_html(("Concepto", "Valor"), puente, clases=["", "", "total", "", "", "", "total"], alinear=[1]))
         if c.creditos_calculados:
             P.append("<h3>Facturas con saldo por cobrar: %s (el cierre guardado dice %s)</h3>%s<p class='nota'>Saldo = valor de la factura − pagos recibidos en este cierre. No incluye pagos hechos en cierres anteriores ni dice quién debe.</p>" % (
@@ -355,7 +355,7 @@ def construir_excel(c, ruta, con_clientes=False):
         ws["A7"], ws["B7"] = "(=) Pagos de esas facturas recibidos en el cierre", "=B5-B6"
         ws["A8"], ws["B8"] = "(+) Abonos de ventas de otros días", pu["abonos_otras_ventas"]
         ws["A9"], ws["B9"] = "(+) Base de caja", pu["base"]
-        ws["A10"], ws["B10"] = "(+) Otros ingresos sin factura", pu["otros_sin_factura"]
+        ws["A10"], ws["B10"] = "(+) " + c.otros_ingresos()[0], c.otros_ingresos()[1]
         ws["A11"], ws["B11"] = "(=) Total recibido", "=B7+B8+B9+B10"
         for rr in range(5, 12):
             ws.cell(row=rr, column=2).number_format = MONEDA

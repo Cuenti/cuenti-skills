@@ -20,6 +20,8 @@ ACCION = {"precio_venta": "Revisa el documento: ¿precio digitado mal o venta es
           "margen": "Revisa el costo del producto (suele venir de una compra mal digitada)",
           "descuento": "Revisa el descuento del documento con quien lo hizo",
           "cantidad": "Confirma la cantidad con el documento físico"}
+SENTIDOS = (("cobrado_de_menos", "Cobrado de menos"), ("cobrado_de_mas", "Cobrado de más"), ("venta_bajo_costo", "Vendido bajo el costo"),
+            ("costos_y_cantidades", "Costos y cantidades por revisar"))       # nunca se suman entre sí
 FILL = {"critica": "FFD6D6", "alta": "FFF1C2", "media": "F2F4F6"}
 HEAD = Font(bold=True, color="FFFFFF")
 HEAD_FILL = PatternFill("solid", fgColor="1D2733")
@@ -57,9 +59,16 @@ def main():
         ws.append([NOMBRES.get(r["tipo"], r["tipo"]), r["severidad"], r["casos"], r["impacto"]])
         ws.cell(ws.max_row, 4).number_format = '"$"#,##0'
     ws.append([])
-    ws.append(["Impacto total estimado", "", "", d.get("impacto_total")])
-    ws.cell(ws.max_row, 4).number_format = '"$"#,##0'
-    for col, w in zip("ABCD", (22, 12, 10, 22)):
+    sentidos = d.get("totales_por_sentido")
+    if isinstance(sentidos, dict):
+        ws.append(["Impacto por sentido (no se suman)", "", "Casos", "Impacto estimado ($)"])
+        for k, nombre in SENTIDOS:
+            ws.append([nombre, "", (sentidos.get(k) or {}).get("casos"), (sentidos.get(k) or {}).get("monto")])
+            ws.cell(ws.max_row, 4).number_format = '"$"#,##0'
+    else:                                    # respuesta guardada de una versión anterior
+        ws.append(["Impacto (suma para ordenar, no es pérdida)", "", "", d.get("impacto_total")])
+        ws.cell(ws.max_row, 4).number_format = '"$"#,##0'
+    for col, w in zip("ABCD", (34, 12, 10, 22)):
         ws.column_dimensions[col].width = w
     cols = [("Severidad", lambda f: f.get("severidad"), 11), ("Id", lambda f: f.get("id"), 8), ("Fecha", lambda f: f.get("fecha"), 11),
             ("Sucursal", lambda f: f.get("sucursal"), 9), ("Producto", lambda f: f.get("producto"), 34),
@@ -73,7 +82,9 @@ def main():
         if not filas:
             continue
         w = wb.create_sheet(nombre[:31])
-        hoja(w, filas, cols)
+        # en venta bajo costo lo observado es el costo y lo esperado, el precio: se dicen por su nombre
+        nombres = {"Observado": "Costo unitario", "Esperado": "Precio cobrado (sin impuestos)", "Impacto ($)": "Pérdida ($)"} if tipo == "margen" else {}
+        hoja(w, filas, [(nombres.get(t, t), f, a) for t, f, a in cols])
         dv = DataValidation(type="list", formula1='"Descartar,Confirmar,Corregido"', allow_blank=True)
         w.add_data_validation(dv)
         dv.add(f"O2:O{len(filas) + 1}")

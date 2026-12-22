@@ -5,7 +5,7 @@ Este plugin reúne las skills oficiales del Analista de Cuenti y el conector de 
 ## Qué incluye
 
 - **Conector:** `https://mcp-insights.cuenti.co/mcp` (inicio de sesión con tu usuario de Cuenti; solo ves las empresas y sucursales que tienes permitidas).
-- **Skills:** asistente (habla claro), precisión en las cifras, análisis profundo, anomalías, copiloto de pedidos, perfil de clientes, cierre de caja, comisiones, plano de la tienda, asesor del negocio y crear tu propia skill.
+- **Skills:** asistente (habla claro), precisión en las cifras, análisis profundo, anomalías, copiloto de pedidos, perfil de clientes, cierre de caja, comisiones, plano de la tienda, Pareto de productos, recompra de clientes, asesor del negocio y crear tu propia skill.
 
 ## Cómo se instala
 

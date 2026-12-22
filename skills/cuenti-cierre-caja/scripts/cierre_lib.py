@@ -39,6 +39,10 @@ def numero(v, decimales=0):
     return texto.replace(",", "§").replace(".", ",").replace("§", ".")
 
 
+# 1 = factura, 9 = remisión: las dos son ventas (la remisión puede volverse factura electrónica días después)
+DOCUMENTOS_VENTA = (1, 9)
+
+
 def dinero(v):
     """$ 1.814.000 (sin decimales si es un número entero; con 2 decimales si hay centavos)."""
     try:
@@ -253,7 +257,7 @@ class Cierre:
         """Une ventas y pagos por factura: saldo por cobrar de cada factura de la ventana y el «puente» ventas → ingresos."""
         facturas = {}
         for l in self.lineas:
-            if l.get("tipoDocumento") != 1 or l.get("id_transacion") is None:
+            if l.get("tipoDocumento") not in DOCUMENTOS_VENTA or l.get("id_transacion") is None:
                 continue
             f = facturas.setdefault(l["id_transacion"], {"id_transacion": l["id_transacion"], "n_transacion": l.get("n_transacion"),
                                                          "nFactura": l.get("nFactura"), "venta": 0.0, "pagado": 0.0, "lineas": [], "pagos": [],
@@ -273,16 +277,48 @@ class Cierre:
         pagos_facturas = sum(f["pagado"] for f in facturas.values())
         pagos_ids = {p.get("id_transacion") for p in self.ingresos if p.get("id_transacion") in facturas}
         otros = [p for p in self.ingresos if p.get("id_transacion") not in facturas]
+        sin_detalle = [p for p in otros if not p["es_base"] and not self._es_abono(p) and p.get("id_transacion") is not None
+                       and p.get("tipoDocumento") in DOCUMENTOS_VENTA + (None,)]
+        self.n_pagos_sin_detalle = len(sin_detalle)
+        valor_sin_detalle = sum(p["valor"] for p in sin_detalle)
         self.puente = {
             "ventas": self.total_ventas_lineas if self.lineas else self.total_ventas,
             "pagos_facturas_ventana": pagos_facturas,
             "por_cobrar": sum(f["saldo"] for f in facturas.values() if f["saldo"] > 1),
             "abonos_otras_ventas": sum(p["valor"] for p in otros if not p["es_base"] and self._es_abono(p)),
+            "pagadas_en_otro_cierre": 0.0,               # la llena descontar_pagadas
             "base": self.base,
-            "otros_sin_factura": sum(p["valor"] for p in otros if not p["es_base"] and not self._es_abono(p)),
+            "pagos_sin_detalle": valor_sin_detalle,      # pagos de una venta cuyas líneas no llegaron: no son «otros ingresos»
+            "otros_sin_factura": sum(p["valor"] for p in otros if not p["es_base"] and not self._es_abono(p)) - valor_sin_detalle,
             "n_facturas": len(facturas),
         }
         self.puente["ingresos"] = self.total_ingresos
+        self.n_pagadas_en_otro = 0
+
+    def descontar_pagadas(self, pagadas):
+        """Ventas de días anteriores al cierre que ya se pagaron en otro cierre (lo sabe Cuenti, no este archivo): aquí no tienen pago, pero no se deben."""
+        fuera = [f for f in self.creditos_calculados if f["id_transacion"] in pagadas]
+        if not fuera:
+            return
+        self.creditos_calculados = [f for f in self.creditos_calculados if f["id_transacion"] not in pagadas]
+        self.total_creditos_calculado = round(sum(f["saldo"] for f in self.creditos_calculados), 2)
+        self.n_pagadas_en_otro = len(fuera)
+        self.puente["por_cobrar"] = self.total_creditos_calculado
+        self.puente["pagadas_en_otro_cierre"] = round(sum(f["saldo"] for f in fuera), 2)
+        self.calcular_avisos()
+
+    def creditos_de_antes(self):
+        """Facturas con saldo en este archivo y fecha anterior al día en que empieza el cierre: sus pagos pueden estar en otro."""
+        inicio = self.ventana()["fecha_i"]
+        return [f for f in self.creditos_calculados if inicio and f["fecha"] and f["fecha"].date() < inicio.date()]
+
+    def otros_ingresos(self):
+        """(rótulo, valor) de la última fila del puente: los pagos cuya factura no llegó se nombran como lo que son."""
+        p = self.puente
+        rotulo = "Otros ingresos sin factura"
+        if p["pagos_sin_detalle"]:
+            rotulo = "Pagos de ventas sin el detalle de su factura" + (" y otros ingresos" if p["otros_sin_factura"] else "")
+        return rotulo, p["pagos_sin_detalle"] + p["otros_sin_factura"]
 
     # --- ventana y datos de contexto
     def ventana(self):
@@ -342,6 +378,9 @@ class Cierre:
             a.append("El cierre no dice el país; se asume Colombia (tolerancia de ±$ 500).")
         if not self.tiene_detalle_ventas:
             a.append("Este cierre se grabó SIN detalle de ventas (el período superó 15 días): propina, domicilios y créditos en $ 0 no significan que no hubo.")
+        elif self.n_pagos_sin_detalle:
+            a.append("No llegó el detalle de las facturas de %d pago(s) por %s: son pagos de ventas, no «otros ingresos»; falta el detalle, no la plata." %
+                     (self.n_pagos_sin_detalle, dinero(self.puente["pagos_sin_detalle"])))
         if self.total_creditos_calculado > 1 and self.total_creditos_guardado < 0.01 and self.tiene_detalle_ventas:
             a.append("El cierre guardado dice «Total Créditos: $ 0», pero %d factura(s) de la venta del cierre quedaron con saldo por cobrar: %s en total (ver «créditos»)." %
                      (len(self.creditos_calculados), dinero(self.total_creditos_calculado)))
@@ -376,7 +415,7 @@ def datos_resumen(c):
                         for m in c.medios if m["sistema"]], key=lambda x: -x["valor"])
     if c.lineas and c.tiene_detalle_ventas:
         origen = [("Ventas de este período cobradas", p["pagos_facturas_ventana"]), ("Abonos de ventas de otros días", p["abonos_otras_ventas"]),
-                  ("Base de caja (no es venta)", p["base"]), ("Otros ingresos sin factura", p["otros_sin_factura"])]
+                  ("Base de caja (no es venta)", p["base"]), c.otros_ingresos()]
     else:  # sin detalle de ventas no se puede separar lo cobrado del período
         resto = total - c.base - c.total_abonos
         origen = [("Pagos de ventas", resto), ("Abonos de ventas de otros días", c.total_abonos), ("Base de caja (no es venta)", c.base)]
@@ -408,7 +447,8 @@ def resumen_corto(c):
     """El resumen claro en pocas líneas: cuánto dinero se recibió, de dónde vino, qué salió y cómo quedan los descuadres."""
     d = datos_resumen(c)
     L = []
-    L.append("DINERO RECIBIDO: %s en %d pago(s)." % (dinero(d["recibido"]), d["n_pagos"]))
+    L.append("DINERO RECIBIDO: %s en %d pago(s)%s." % (dinero(d["recibido"]), d["n_pagos"], "" if abs(d["base"]) < 0.005 else
+             ", incluida la base de caja de %s; sin la base, %s" % (dinero(d["base"]), dinero(d["recibido"] - d["base"]))))
     if d["por_medio"]:
         L.append("  Por medio de pago: " + " · ".join("%s %s (%s%%)" % (m["nombre"], dinero(m["valor"]), numero(m["pct"], 0)) for m in d["por_medio"]))
     L.append("  De dónde viene: " + " + ".join("%s %s" % (t.lower() if i else t, dinero(v)) for i, (t, v) in enumerate(d["origen"]) if abs(v) > 0.005 or i == 0))
@@ -432,6 +472,9 @@ def resumen_corto(c):
     L.append("RESULTADO: %s." % d["veredicto"])
     if d["por_cobrar"] > 1:
         L.append("POR COBRAR (no es dinero recibido): %s en %d factura(s) con saldo." % (dinero(d["por_cobrar"]), d["n_por_cobrar"]))
+    if c.n_pagadas_en_otro:
+        L.append("VENTAS DE DÍAS ANTERIORES YA PAGADAS: %s en %d factura(s) de este archivo se pagaron en otro cierre; no se deben." %
+                 (dinero(c.puente["pagadas_en_otro_cierre"]), c.n_pagadas_en_otro))
     return L
 
 

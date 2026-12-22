@@ -248,7 +248,7 @@ def analizar(d, top=15):
         a = T["abc_producto"]
         est = a.iloc[0]
         _h(H, "logro", "«%s» es tu producto estrella" % a.index[0],
-           "Vendió %s, el %s de toda la venta%s." % (_d(est["Venta"], m), _p(est["Participación %"]), (" y deja un margen de %s" % _p(est["Margen %"])) if fiable and "Margen %" in a and pd.notna(est.get("Margen %")) else ""),
+           "Vendió %s, el %s de toda la venta%s." % (_d(est["Venta"], m), _p(est["Participación %"]), (" y deja un margen de %s" % _p(est["Margen %"])) if fiable and "Margen %" in a and pd.notna(est.get("Margen %")) and est["Margen %"] < 99.95 else ""),
            "Asegura su disponibilidad (inventario o capacidad de atención) y úsalo como gancho en tus promociones.", puntaje=90)
         n80 = int((a["Acumulado %"] - a["Participación %"] < 80).sum())
         if n80 / len(a) <= 0.5:  # si hacen falta más de la mitad de los productos para llegar al 80 %, la venta no está concentrada
@@ -291,7 +291,7 @@ def analizar(d, top=15):
            "De cada %s que vendes antes de impuestos te quedan %s de utilidad bruta (%s en total)." % (_d(100, m), _d(ind["margen"], m), _d(ind["utilidad"], m)),
            ("Defiende ese margen: revisa los descuentos y los costos de lo que más vendes." if modo_doc else
             "Defiende ese margen: revisa los descuentos y negocia con los proveedores de los productos clase A."), puntaje=75)
-    cat = T["Categoría"][(T["Categoría"]["Venta"] > 0) & T["Categoría"]["Margen %"].notna()] if fiable and "Categoría" in T and "Margen %" in T["Categoría"].columns else None
+    cat = T["Categoría"][(T["Categoría"]["Venta"] > 0) & T["Categoría"]["Margen %"].notna() & (T["Categoría"]["Margen %"] < 99.95)] if fiable and "Categoría" in T and "Margen %" in T["Categoría"].columns else None
     if cat is not None and len(cat) >= 2:  # con una sola categoría con venta no hay «la más rentable»
         c = cat.sort_values("Margen %", ascending=False)
         mej = c.iloc[0]

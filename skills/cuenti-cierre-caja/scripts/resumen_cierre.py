@@ -109,7 +109,7 @@ def main():
         for signo, texto, valor in (("", "Ventas del período", p["ventas"]), ("−", "Por cobrar (facturas con saldo)", p["por_cobrar"]),
                                     ("=", "Pagos de esas facturas recibidos en el cierre", p["pagos_facturas_ventana"]),
                                     ("+", "Abonos de ventas de otros días", p["abonos_otras_ventas"]), ("+", "Base de caja", p["base"]),
-                                    ("+", "Otros ingresos sin factura", p["otros_sin_factura"]), ("=", "Total ingresado", p["ingresos"])):
+                                    ("+",) + c.otros_ingresos(), ("=", "Total ingresado", p["ingresos"])):
             print("    %s %s %s" % (signo.ljust(1), texto.ljust(48), dinero(valor).rjust(16)))
         print("- Total Créditos guardado por el ERP: %s · Saldo por cobrar recalculado: %s (%d factura(s))" % (dinero(c.total_creditos_guardado), dinero(c.total_creditos_calculado), len(c.creditos_calculados)))
         for f in c.creditos_calculados:
