@@ -204,7 +204,9 @@ function render() {
   if (dz && dz.total_neto != null && (dz.domicilio || dz.propina))
     main.splice(1, 0, ["Total neto", money(dz.total_neto), line("Total con impuestos", dz.total_con_impuestos) +
       (dz.domicilio ? line("Domicilios", dz.domicilio) : "") + (dz.propina ? line("Propinas", dz.propina) : "")]);
-  document.getElementById("kpis").innerHTML = `<div class="kpis-main">${main.map(card).join("")}</div><div class="kpis-more">${more.map(card).join("")}</div>`;
+  document.getElementById("kpis").innerHTML = `<div class="kpis-main">${main.map(card).join("")}</div><div class="kpis-more">${more.map(card).join("")}</div>` +
+    [t.comparacion, t.comparacion_dia_anterior, t.comparacion_ano_anterior].filter(c => c && c.en_palabras && !c.motivos.includes("sin_datos"))
+      .map(c => `<p class="muted">${esc(c.en_palabras)}</p>`).join("");
   const ph = t.por_hora || [];
   bar("c-hora", ph.map(r => r.hora + ":00"), [
     {label: x.este || "Este periodo", data: ph.map(r => r.actual), backgroundColor: css("--series-1")},

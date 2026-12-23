@@ -89,10 +89,12 @@ def main():
     titulo_periodo = per["desde"] if per["desde"] == per["hasta"] else f"{per['desde']} a {per['hasta']}"
     comp = "mismo día semana anterior" if per.get("dias") == 1 else "periodo anterior"
 
+    razones = [c["en_palabras"] for c in (d.get("comparacion"), d.get("comparacion_ano_anterior")) if c and not c.get("comparable", True)]
+
     plt.rcParams.update({"font.family": "DejaVu Sans"})
     fig = plt.figure(figsize=(16, 10), dpi=110, facecolor="white")
     gs = fig.add_gridspec(3, 3, height_ratios=[0.55, 1.6, 1.6], hspace=0.55, wspace=0.42,
-                          left=0.05, right=0.98, top=0.9, bottom=0.05)
+                          left=0.05, right=0.98, top=0.9 - 0.018 * max(len(razones) - 1, 0), bottom=0.05)
     fig.suptitle(f"Ventas · {titulo_periodo}", x=0.05, ha="left", fontsize=20, fontweight="bold", color=INK)
     full = k.get("venta_total") is not None              # an answer from before the taxes keeps working
     dz = k.get("desglose") or {}
@@ -100,6 +102,9 @@ def main():
     fig.text(0.05, 0.925, (f"Con impuestos (antes de impuestos {pesos(k['venta'])}, impuestos {pesos(k.get('impuestos'))})"
                            + (f"; total neto con {extras}: {pesos(dz['total_neto'])}" if extras else "") if full else "Sin impuestos")
              + f", netas de devoluciones · comparado con {comp} y con el año anterior", fontsize=10, color=MUTED)
+
+    for i, razon in enumerate(razones):
+        fig.text(0.05, 0.906 - 0.018 * i, razon, fontsize=9, color=AMBER)
 
     # KPI cards
     cards = [("Venta con impuestos" if full else "Venta sin impuestos", pesos(k["venta_total"] if full else k["venta"]), var.get("venta_total" if full else "venta")), ("Documentos", f"{k['documentos']:,}".replace(",", "."), var.get("documentos")),
@@ -184,12 +189,16 @@ def main():
     sym, _ = flecha(var.get(T))
     top = (d.get("top_productos") or [{}])[0]
     pico = max(horas, key=lambda x: x["actual"]) if horas else None
-    print(f"TITULAR 1: Venta con impuestos {pesos(k[T])}, sin impuestos {pesos(k['venta'])} ({sym} {pct(var.get(T))} vs {comp}; {pct(var.get(T + '_vs_ano_anterior'))} vs año anterior)"
+    # a variation that did not come is not printed as an empty dash: the reason of the answer is said instead
+    contra = [f"{s}{pct(v)} vs {n}" for s, v, n in ((f"{sym} " if sym else "", var.get(T), comp), ("", var.get(T + "_vs_ano_anterior"), "año anterior")) if v is not None]
+    contra = f" ({'; '.join(contra)})" if contra else ""
+    contra += "".join(f". {r.rstrip('.')}" for r in razones)
+    print(f"TITULAR 1: Venta con impuestos {pesos(k[T])}, sin impuestos {pesos(k['venta'])}{contra}"
           + (f"; total neto con domicilios y propinas {pesos(dz['total_neto'])}" if extras else "") if full else
-          f"TITULAR 1: Venta sin impuestos {pesos(k[T])} ({sym} {pct(var.get(T))} vs {comp}; {pct(var.get(T + '_vs_ano_anterior'))} vs año anterior)")
+          f"TITULAR 1: Venta sin impuestos {pesos(k[T])}{contra}")
     docs = f"{k['documentos']:,}".replace(",", ".")
     tk = "ticket_total" if full else "ticket"
-    print(f"TITULAR 2: {docs} documentos, ticket {pesos(k[tk], corto=False)} ({pct(var.get(tk))})")
+    print(f"TITULAR 2: {docs} documentos, ticket {pesos(k[tk], corto=False)}" + (f" ({pct(var[tk])})" if var.get(tk) is not None else ""))
     print("TITULAR 3: " + (f"Producto líder {top.get('producto')} ({pesos(top.get('venta'))})" if top else "Sin productos")
           + (f"; hora pico {pico['hora']}:00" if pico else ""))
     print(f"IMAGEN: {os.path.abspath(a.salida)}")

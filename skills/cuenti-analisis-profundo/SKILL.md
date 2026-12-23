@@ -34,7 +34,7 @@ Si dudas, empieza por el RÁPIDO y ofrece el profundo al final.
    `python scripts/tablero_interactivo.py t_ayer.json t_ultimos_7_dias.json ... --salida <carpeta de salida>/tablero.html --empresa "<número y sucursales>" --sucursal "<sucursal>" --inicial <periodo pedido>`
    En Claude.ai la carpeta de salida suele ser `/mnt/user-data/outputs`.
 3. **Muestra `tablero.html` como artefacto** (lee el archivo y publícalo como artefacto HTML, sin cambiar nada; las cifras ya vienen del MCP). Si los artefactos están apagados, entrega el archivo para descargar y abrir en el navegador.
-4. Responde, debajo del tablero, con 3 líneas: la venta y su variación, lo que más subió o bajó, y una alerta si hay. Cifras tal cual del JSON. Cierra con **una sola pregunta para seguir**.
+4. Responde, debajo del tablero, con 3 líneas: la venta y su variación (si llega vacía, di `comparacion.en_palabras` y no la calcules), lo que más subió o bajó, y una alerta si hay. Cifras tal cual del JSON. Cierra con **una sola pregunta para seguir**.
 
 **Imagen estática (PNG)**: úsala cuando el usuario quiera compartir el tablero (WhatsApp, correo) o no pueda abrir el artefacto. Guarda una respuesta de `tablero` en `tablero.json` y ejecuta `python scripts/tablero_rapido.py tablero.json --salida <carpeta de salida>/tablero.png`. Responde con la imagen y las 3 líneas `TITULAR` que imprime el script.
 

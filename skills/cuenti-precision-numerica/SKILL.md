@@ -22,7 +22,7 @@ Un solo número mal sumado hace perder la confianza del dueño para siempre. Por
 
 ## Ejemplos
 
-- "¿Cuánto crecí este mes contra el anterior?": `reporte_ventas` (reporte resumen) ya trae la variación; no la recalcules.
+- "¿Cuánto crecí este mes contra el anterior?": `reporte_ventas` (reporte resumen) ya trae la variación; no la recalcules. Si llega vacía con `comparacion.comparable` en falso, el mes anterior no sirve de base: di `comparacion.en_palabras` y no calcules tú el porcentaje, aunque veas las dos cifras.
 - "Predíceme la clasificación ABC del próximo trimestre": usa `consultar` para traer la venta por producto y mes (agregada), y ejecuta código que calcule la tendencia de cada producto y la clasificación proyectada. Explica el método en una línea.
 - "Si subo 5 % los precios, ¿cuánto gano?": trae venta, costo y unidades con herramientas, calcula el escenario con código y aclara que supone que se venden las mismas unidades.
 
