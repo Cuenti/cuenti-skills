@@ -11,7 +11,7 @@ Responde en el idioma del usuario (por defecto español), claro y directo. Usa l
 
 ## Modo RÁPIDO (por defecto)
 
-1. Llama a **`anomalias`**:
+1. Llama a **`anomalias`** con `limite=20` (la imagen y su tabla necesitan más de los 8 casos que llegan sin pedir cantidad):
    - `periodo`: por defecto, últimos 30 días;
    - `tipo`: si el usuario pidió algo concreto, uno de:
      - `precio_venta`, `precio_lista`;
@@ -34,6 +34,8 @@ Responde en el idioma del usuario (por defecto español), claro y directo. Usa l
   - `equivalencia`: precio de la caja digitado como unidad, o al revés;
   - salto de costo: revisa la compra que lo causó;
   - venta bajo costo: casi siempre viene de un costo mal cargado en una compra.
+
+Aquí solo salen las ventas **muy** por debajo del costo (costo de más de 1,5 veces el precio). Con 0 casos no digas que no hubo ventas bajo el costo: míralo en `reporte_ventas` con `reporte=alertas`.
 
 ## Informe completo (Excel)
 
