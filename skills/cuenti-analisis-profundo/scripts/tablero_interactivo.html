@@ -129,10 +129,10 @@ const NAMES = {hoy: "Hoy", ayer: "Ayer", ultimos_7_dias: "Últimos 7 días", ult
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
 function delta(v, label) {
-  if (v == null) return `<span class="delta"><span>Sin dato</span> <span>${label}</span></span>`;
+  if (v == null) return `<span class="delta"><span>Sin dato</span> <span>${esc(label)}</span></span>`;
   const cls = v > 0 ? "up" : v < 0 ? "down" : "";
   const arrow = v > 0 ? "▲" : v < 0 ? "▼" : "■";
-  return `<span class="delta"><span class="${cls}">${arrow} ${pct(v)}</span> <span>${label}</span></span>`;
+  return `<span class="delta"><span class="${cls}">${arrow} ${pct(v)}</span> <span>${esc(label)}</span></span>`;
 }
 function variation(a, b) { return a == null || !b ? null : 100 * (a / b - 1); }
 
@@ -159,7 +159,7 @@ function bar(id, labels, datasets, horizontal, fmt) {
 function renderPeriods() {
   const box = document.getElementById("periodos");
   if (hidePeriods) { box.style.display = "none"; box.innerHTML = ""; return; }
-  box.innerHTML = order.map(p => `<button type="button" data-p="${p}" aria-pressed="${p === current}">${NAMES[p] || p}${loading === p ? " …" : ""}</button>`).join("");
+  box.innerHTML = order.map(p => `<button type="button" data-p="${esc(p)}" aria-pressed="${p === current}">${esc(NAMES[p] || p)}${loading === p ? " …" : ""}</button>`).join("");
   box.querySelectorAll("button").forEach(b => b.onclick = () => choose(b.dataset.p));
 }
 function choose(p) {
@@ -195,8 +195,8 @@ function render() {
   const more = [
     ["Documentos", num(k.documentos), delta(v.documentos, vs)],
     ["Ticket promedio " + base, money(full ? k.ticket_total : k.ticket), (full ? line("Sin impuestos", k.ticket) : "") + delta(full ? v.ticket_total : v.ticket, vs)],
-    ["Margen", k.margen_pct == null ? "—" : num(k.margen_pct) + " %", `<span class="delta">${kc.margen_pct == null ? "—" : num(kc.margen_pct) + " %"} ${x.comparado ? "el " + x.comparado : "antes"}</span>`],
-    ["Devoluciones " + base, money(full ? k.devoluciones_total : k.devoluciones), `<span class="delta">${money(full ? kc.devoluciones_total : kc.devoluciones)} ${x.comparado ? "el " + x.comparado : "antes"}</span>`],
+    ["Margen", k.margen_pct == null ? "—" : num(k.margen_pct) + " %", `<span class="delta">${kc.margen_pct == null ? "—" : num(kc.margen_pct) + " %"} ${x.comparado ? "el " + esc(x.comparado) : "antes"}</span>`],
+    ["Devoluciones " + base, money(full ? k.devoluciones_total : k.devoluciones), `<span class="delta">${money(full ? kc.devoluciones_total : kc.devoluciones)} ${x.comparado ? "el " + esc(x.comparado) : "antes"}</span>`],
     ...(k.domicilios ? [["Domicilios", money(k.domicilios), ""]] : []),
     ...(k.propinas ? [["Propinas", money(k.propinas), ""]] : []),
   ];
@@ -216,8 +216,8 @@ function render() {
   th.querySelectorAll("button").forEach(b => b.onclick = () => { hourTable = b.dataset.v === "Tabla"; render(); });
   document.getElementById("hora-grafico").hidden = hourTable;
   document.getElementById("hora-tabla").hidden = !hourTable;
-  document.getElementById("tabla-hora").innerHTML = `<thead><tr><th>Hora</th><th class="n">${x.este || "Este periodo"}</th><th class="n">${x.comparado || "Periodo anterior"}</th></tr></thead><tbody>` +
-    ph.map(r => `<tr><td>${r.hora}:00</td><td class="n">${money(r.actual)}</td><td class="n">${money(r.anterior)}</td></tr>`).join("") + "</tbody>";
+  document.getElementById("tabla-hora").innerHTML = `<thead><tr><th>Hora</th><th class="n">${esc(x.este || "Este periodo")}</th><th class="n">${esc(x.comparado || "Periodo anterior")}</th></tr></thead><tbody>` +
+    ph.map(r => `<tr><td>${esc(r.hora)}:00</td><td class="n">${money(r.actual)}</td><td class="n">${money(r.anterior)}</td></tr>`).join("") + "</tbody>";
   const top = t.top_productos || [];
   const tb = document.getElementById("t-top");
   tb.innerHTML = ["venta", "unidades"].map(m => `<button type="button" data-m="${m}" aria-pressed="${m === topMetric}">${m === "venta" ? sale : "Unidades"}</button>`).join("");
@@ -269,7 +269,7 @@ function renderBranches(rows, key, desc, sale) {
   const th = (k, label, n) => `<th class="${n ? "n" : ""}" data-k="${k}">${label}${k === key ? (desc ? " ▼" : " ▲") : ""}</th>`;
   const tbl = document.getElementById("t-suc");
   tbl.innerHTML = `<thead><tr>${th("sucursal", "Sucursal")}${th("venta", sale, 1)}${th("documentos", "Docs", 1)}<th class="n">%</th></tr></thead><tbody>` +
-    sorted.map(r => `<tr><td>${r.sucursal}</td><td class="n">${money(r.venta)}</td><td class="n">${num(r.documentos)}</td><td class="n">${total ? num(100 * r.venta / total) + " %" : "—"}</td></tr>`).join("") + "</tbody>";
+    sorted.map(r => `<tr><td>${esc(r.sucursal)}</td><td class="n">${money(r.venta)}</td><td class="n">${num(r.documentos)}</td><td class="n">${total ? num(100 * r.venta / total) + " %" : "—"}</td></tr>`).join("") + "</tbody>";
   tbl.querySelectorAll("th[data-k]").forEach(h => h.onclick = () => renderBranches(rows, h.dataset.k, h.dataset.k === key ? !desc : true, sale));
 }
 // ---- MCP Apps bridge (JSON-RPC over postMessage, protocol 2026-01-26), only when hosted
@@ -302,7 +302,7 @@ function applyTheme(ctx) {
 if (HOSTED) {
   window.addEventListener("message", ev => {
     const m = ev.data;
-    if (!m || m.jsonrpc !== "2.0") return;
+    if (ev.source !== window.parent || !m || m.jsonrpc !== "2.0") return;
     if (m.id != null && pending.has(m.id)) {
       const p = pending.get(m.id); pending.delete(m.id);
       m.error ? p.fail(m.error) : p.ok(m.result);
